@@ -1,0 +1,6 @@
+{
+  "name": "OnPath Strategic Enablement Catalogue",
+  "description": "Executive course brochure and product-catalogue for OnPath Strategic Enablement & Applied AI tracks, backed by Google Sheets and WhatsApp advisory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
