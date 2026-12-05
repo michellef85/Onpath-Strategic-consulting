@@ -1,21 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { User } from 'firebase/auth';
 import {
   ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
-  Check,
   CheckCircle2,
-  Copy,
-  ExternalLink,
   FileDown,
   Loader2,
-  LogOut,
   Mail,
   MapPin,
   Phone,
   Printer,
-  RefreshCw,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -30,21 +24,10 @@ import {
   buildWhatsAppUrl,
 } from './data/catalogData';
 import {
-  getAccessToken,
-  googleSignIn,
-  initAuth,
-  logout,
-} from './services/googleAuth';
-import {
-  DEFAULT_APPS_SCRIPT_CODE,
   SheetsBackendConfig,
-  appendInquiryToSheet,
   fetchPublicSheetTracks,
-  findOrCreateOnPathSpreadsheetInDrive,
   getInitialSheetsConfig,
-  saveSheetsConfig,
   submitInquiryViaWebhook,
-  syncTracksToSheet,
 } from './services/sheetsBackend';
 import {
   downloadAllTrackPdfs,
@@ -55,7 +38,6 @@ import { TopBar } from './components/TopBar';
 import { CourseVisual } from './components/CourseVisual';
 import { TrackDetailModal } from './components/TrackDetailModal';
 import { ShortlistDrawer } from './components/ShortlistDrawer';
-import { ConfirmActionModal } from './components/ConfirmActionModal';
 import {
   FloatingWhatsAppWidget,
   WhatsAppButton,
@@ -76,19 +58,10 @@ export default function App() {
   // Hero image fallback flag
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
-  // Google Sheets & Auth state
-  const [user, setUser] = useState<User | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [sheetsConfig, setSheetsConfig] = useState<SheetsBackendConfig>(() =>
+  // Google Sheets portable config (read-only public catalogue + Apps Script webhook)
+  const [sheetsConfig] = useState<SheetsBackendConfig>(() =>
     getInitialSheetsConfig()
   );
-  const [driveSyncing, setDriveSyncing] = useState(false);
-  const [driveError, setDriveError] = useState<string | null>(null);
-  const [driveMessage, setDriveMessage] = useState<string | null>(null);
-  const [copiedSheetLink, setCopiedSheetLink] = useState(false);
-  const [copiedAppsScript, setCopiedAppsScript] = useState(false);
-  const [showWebhookField, setShowWebhookField] = useState(false);
-  const [confirmSyncOpen, setConfirmSyncOpen] = useState(false);
 
   // Consultation form state
   const [formName, setFormName] = useState('');
@@ -107,26 +80,7 @@ export default function App() {
     whatsappPayload: string;
   } | null>(null);
 
-  // Initialize Firebase Google Auth listener
-  useEffect(() => {
-    const unsubscribe = initAuth(
-      (signedInUser, token) => {
-        setUser(signedInUser);
-        setAccessToken(token);
-      },
-      (signedInUser) => {
-        setUser(signedInUser);
-        setAccessToken(getAccessToken());
-      },
-      () => {
-        setUser(null);
-        setAccessToken(null);
-      }
-    );
-    return () => unsubscribe();
-  }, []);
-
-  // Optional cross-host public Google Sheet auto-load on mount
+  // Portable cross-host public Google Sheet auto-load on mount
   useEffect(() => {
     if (sheetsConfig.publicReadEnabled && sheetsConfig.spreadsheetId) {
       fetchPublicSheetTracks(
@@ -139,7 +93,7 @@ export default function App() {
           }
         })
         .catch(() => {
-          // Retain local catalogue tracks if public sheet is unreachable
+          // Retain local catalogue tracks if sheet is private or unreachable
         });
     }
   }, [
@@ -147,90 +101,6 @@ export default function App() {
     sheetsConfig.spreadsheetId,
     sheetsConfig.catalogueTab,
   ]);
-
-  const handleUpdateSheetsConfig = (next: SheetsBackendConfig) => {
-    setSheetsConfig(next);
-    saveSheetsConfig(next);
-  };
-
-  const handleConnectDriveAndCreateSheet = async (token: string) => {
-    setDriveSyncing(true);
-    setDriveError(null);
-    try {
-      const sheetInfo = await findOrCreateOnPathSpreadsheetInDrive(
-        token,
-        tracks
-      );
-      const nextConfig: SheetsBackendConfig = {
-        ...sheetsConfig,
-        spreadsheetId: sheetInfo.spreadsheetId,
-        spreadsheetTitle: sheetInfo.spreadsheetTitle,
-        catalogueTab: sheetInfo.catalogueTab,
-        inquiriesTab: sheetInfo.inquiriesTab,
-      };
-      handleUpdateSheetsConfig(nextConfig);
-      setDriveMessage(
-        sheetInfo.createdNow
-          ? `Created "${sheetInfo.spreadsheetTitle}" in your Google Drive.`
-          : `Connected to "${sheetInfo.spreadsheetTitle}" in your Google Drive.`
-      );
-    } catch (err: unknown) {
-      setDriveError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to connect Google Drive and create your Google Sheet.'
-      );
-    } finally {
-      setDriveSyncing(false);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setDriveError(null);
-    try {
-      const result = await googleSignIn();
-      if (result) {
-        setUser(result.user);
-        setAccessToken(result.accessToken);
-        await handleConnectDriveAndCreateSheet(result.accessToken);
-      }
-    } catch (err: unknown) {
-      setDriveError(
-        err instanceof Error ? err.message : 'Google sign-in failed.'
-      );
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    await logout();
-    setUser(null);
-    setAccessToken(null);
-    setDriveMessage(null);
-  };
-
-  const handleConfirmedSyncCatalogue = async () => {
-    setConfirmSyncOpen(false);
-    if (!accessToken || !sheetsConfig.spreadsheetId) return;
-    setDriveSyncing(true);
-    setDriveError(null);
-    try {
-      await syncTracksToSheet(
-        accessToken,
-        sheetsConfig.spreadsheetId,
-        sheetsConfig.catalogueTab,
-        tracks
-      );
-      setDriveMessage(
-        `Synced ${tracks.length} tracks to "${sheetsConfig.catalogueTab}".`
-      );
-    } catch (err: unknown) {
-      setDriveError(
-        err instanceof Error ? err.message : 'Failed to sync tracks.'
-      );
-    } finally {
-      setDriveSyncing(false);
-    }
-  };
 
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -310,14 +180,7 @@ export default function App() {
 
     setFormSubmitting(true);
     try {
-      if (accessToken && sheetsConfig.spreadsheetId) {
-        await appendInquiryToSheet(
-          accessToken,
-          sheetsConfig.spreadsheetId,
-          sheetsConfig.inquiriesTab,
-          row
-        );
-      } else if (sheetsConfig.appsScriptWebhookUrl) {
+      if (sheetsConfig.appsScriptWebhookUrl) {
         await submitInquiryViaWebhook(sheetsConfig.appsScriptWebhookUrl, row);
       }
 
@@ -1192,207 +1055,8 @@ export default function App() {
               >
                 {ONPATH_CONTACT.email}
               </a>
-
-              {!accessToken ? (
-                <button
-                  type="button"
-                  disabled={driveSyncing}
-                  onClick={() => void handleGoogleSignIn()}
-                  className="inline-flex items-center gap-2 rounded-md border border-[#747775]/50 bg-white px-3 py-1.5 text-xs font-medium text-[#1f1f1f] hover:bg-[#f8f9fa] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <svg
-                    version="1.1"
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 48 48"
-                    className="w-3.5 h-3.5 shrink-0"
-                    aria-hidden="true"
-                  >
-                    <path
-                      fill="#EA4335"
-                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                    />
-                    <path
-                      fill="#4285F4"
-                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                    />
-                  </svg>
-                  <span>
-                    {driveSyncing ? 'Connecting Drive…' : 'Sign in with Google'}
-                  </span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleGoogleSignOut()}
-                  className="inline-flex items-center gap-1.5 text-xs text-[#5C6662] hover:text-[#121716] cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign out ({user?.email})</span>
-                </button>
-              )}
             </div>
           </div>
-
-          {/* Direct Google Drive Sheet Bar (shown only when signed in or on Drive errors) */}
-          {(accessToken || driveError) && (
-            <div className="rounded-xl border border-[#DCDFD8] bg-[#F6F6F3] p-4 space-y-3 text-xs">
-              {driveError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
-                  {driveError}
-                </div>
-              )}
-
-              {accessToken && (
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <div className="font-medium text-[#121716]">
-                      {driveMessage ||
-                        (sheetsConfig.spreadsheetId
-                          ? `Connected to "${sheetsConfig.spreadsheetTitle || 'OnPath Catalogue & Inquiries'}" in Google Drive`
-                          : 'Google Drive connected')}
-                    </div>
-                    {sheetsConfig.spreadsheetId && (
-                      <div className="font-mono text-[11px] text-[#5C6662] truncate max-w-xl">
-                        https://docs.google.com/spreadsheets/d/
-                        {sheetsConfig.spreadsheetId}/edit
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!sheetsConfig.spreadsheetId ? (
-                      <button
-                        type="button"
-                        disabled={driveSyncing}
-                        onClick={() =>
-                          void handleConnectDriveAndCreateSheet(accessToken)
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E5A4A] px-3 py-1.5 font-medium text-white hover:bg-[#0A4639] cursor-pointer"
-                      >
-                        {driveSyncing && (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        )}
-                        <span>Create Google Sheet in Drive</span>
-                      </button>
-                    ) : (
-                      <>
-                        <a
-                          href={`https://docs.google.com/spreadsheets/d/${sheetsConfig.spreadsheetId}/edit`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E5A4A] px-3 py-1.5 font-medium text-white hover:bg-[#0A4639]"
-                        >
-                          <span>Open Google Sheet</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await navigator.clipboard.writeText(
-                              `https://docs.google.com/spreadsheets/d/${sheetsConfig.spreadsheetId}/edit`
-                            );
-                            setCopiedSheetLink(true);
-                            setTimeout(() => setCopiedSheetLink(false), 2000);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 font-medium text-[#121716] hover:bg-[#ECEEE9] cursor-pointer"
-                        >
-                          {copiedSheetLink ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-[#0E5A4A]" />
-                              <span>Copied Link</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Copy Link</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={driveSyncing}
-                          onClick={() => setConfirmSyncOpen(true)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 font-medium text-[#121716] hover:bg-[#ECEEE9] cursor-pointer"
-                        >
-                          <RefreshCw
-                            className={`w-3.5 h-3.5 ${
-                              driveSyncing ? 'animate-spin' : ''
-                            }`}
-                          />
-                          <span>Sync Catalogue</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => setShowWebhookField((v) => !v)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 font-medium text-[#4A5350] hover:bg-[#ECEEE9] cursor-pointer"
-                        >
-                          <span>Public Host Webhook</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {accessToken && showWebhookField && (
-                <div className="pt-3 border-t border-[#DCDFD8] space-y-2.5">
-                  <p className="text-[11px] text-[#5C6662]">
-                    Optional for static hosting: paste a deployed Apps Script
-                    Web App URL so visitors can submit inquiries into your Sheet
-                    without signing into Google.
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="url"
-                      value={sheetsConfig.appsScriptWebhookUrl}
-                      onChange={(e) =>
-                        handleUpdateSheetsConfig({
-                          ...sheetsConfig,
-                          appsScriptWebhookUrl: e.target.value.trim(),
-                        })
-                      }
-                      placeholder="https://script.google.com/macros/s/.../exec"
-                      className="flex-1 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 text-xs font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await navigator.clipboard.writeText(
-                          DEFAULT_APPS_SCRIPT_CODE
-                        );
-                        setCopiedAppsScript(true);
-                        setTimeout(() => setCopiedAppsScript(false), 2000);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 text-xs font-medium text-[#121716] hover:bg-[#ECEEE9] cursor-pointer whitespace-nowrap"
-                    >
-                      {copiedAppsScript ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-[#0E5A4A]" />
-                          <span>Script Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" />
-                          <span>Copy Apps Script</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       </footer>
 
@@ -1418,17 +1082,6 @@ export default function App() {
         onClose={() => setShortlistOpen(false)}
         onRemoveTrack={toggleShortlist}
         onProceedToForm={scrollToConsultation}
-      />
-
-      <ConfirmActionModal
-        open={confirmSyncOpen}
-        title="Update Google Sheet Catalogue?"
-        description={`This will overwrite the "${sheetsConfig.catalogueTab}" tab in "${
-          sheetsConfig.spreadsheetTitle || sheetsConfig.spreadsheetId
-        }" with the current ${tracks.length} OnPath course tracks.`}
-        confirmLabel="Confirm Sync"
-        onConfirm={() => void handleConfirmedSyncCatalogue()}
-        onCancel={() => setConfirmSyncOpen(false)}
       />
     </div>
   );

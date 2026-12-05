@@ -53,9 +53,13 @@ function doPost(e) {
     .setMimeType(ContentService.MimeType.JSON);
 }`;
 
+export const DEFAULT_SHEET_ID =
+  '18FY7xRXnr9QTPABvIPTQCnyVe5z0vIiaNnyaJM1twsI';
+
 export function getInitialSheetsConfig(): SheetsBackendConfig {
   const envSheetId =
-    (import.meta.env.VITE_PUBLIC_SHEET_ID as string | undefined) || '';
+    (import.meta.env.VITE_PUBLIC_SHEET_ID as string | undefined) ||
+    DEFAULT_SHEET_ID;
   const envWebhook =
     (import.meta.env.VITE_SHEETS_WEBHOOK_URL as string | undefined) || '';
 
@@ -65,7 +69,9 @@ export function getInitialSheetsConfig(): SheetsBackendConfig {
       const parsed = JSON.parse(raw) as Partial<SheetsBackendConfig>;
       return {
         spreadsheetId: parsed.spreadsheetId || envSheetId,
-        spreadsheetTitle: parsed.spreadsheetTitle || '',
+        spreadsheetTitle:
+          parsed.spreadsheetTitle ||
+          'OnPath Strategic Enablement Catalogue & Inquiries',
         catalogueTab: parsed.catalogueTab || 'Catalogue',
         inquiriesTab: parsed.inquiriesTab || 'Inquiries',
         appsScriptWebhookUrl: parsed.appsScriptWebhookUrl || envWebhook,
@@ -80,7 +86,7 @@ export function getInitialSheetsConfig(): SheetsBackendConfig {
 
   return {
     spreadsheetId: envSheetId,
-    spreadsheetTitle: '',
+    spreadsheetTitle: 'OnPath Strategic Enablement Catalogue & Inquiries',
     catalogueTab: 'Catalogue',
     inquiriesTab: 'Inquiries',
     appsScriptWebhookUrl: envWebhook,
