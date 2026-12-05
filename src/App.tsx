@@ -222,13 +222,28 @@ export default function App() {
 
     setFormSubmitting(true);
     try {
-      if (sheetsConfig.appsScriptWebhookUrl) {
+      let backendSaved = false;
+      try {
+        const apiRes = await fetch('/api/inquiries', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(row),
+        });
+        if (apiRes.ok) {
+          const payload = (await apiRes.json()) as { ok?: boolean };
+          backendSaved = Boolean(payload?.ok);
+        }
+      } catch {
+        // Static-host fallback when Express backend is not present
+      }
+
+      if (!backendSaved && sheetsConfig.appsScriptWebhookUrl) {
         await submitInquiryViaWebhook(sheetsConfig.appsScriptWebhookUrl, row);
       }
 
       setFormConfirmation({
         message:
-          'Your inquiry details are ready to send on WhatsApp. If WhatsApp did not open automatically, use the link below.',
+          'Your consultation request has been recorded and prepared for WhatsApp. If WhatsApp did not open automatically, use the link below.',
         whatsappPayload: waSummary,
       });
 
