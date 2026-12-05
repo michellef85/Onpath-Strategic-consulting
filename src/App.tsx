@@ -25,6 +25,7 @@ import {
 } from './data/catalogData';
 import {
   SheetsBackendConfig,
+  fetchAttachedSheetSnapshotTracks,
   fetchPublicSheetTracks,
   getInitialSheetsConfig,
   submitInquiryViaWebhook,
@@ -41,6 +42,7 @@ import { ShortlistDrawer } from './components/ShortlistDrawer';
 import {
   FloatingWhatsAppWidget,
   WhatsAppButton,
+  WhatsAppSvg,
 } from './components/WhatsAppIcon';
 
 export default function App() {
@@ -80,22 +82,37 @@ export default function App() {
     whatsappPayload: string;
   } | null>(null);
 
-  // Portable cross-host public Google Sheet auto-load on mount
+  // Portable cross-host Google Sheet auto-load on mount, with local Drive snapshot fallback
   useEffect(() => {
-    if (sheetsConfig.publicReadEnabled && sheetsConfig.spreadsheetId) {
-      fetchPublicSheetTracks(
-        sheetsConfig.spreadsheetId,
-        sheetsConfig.catalogueTab
-      )
-        .then((loaded) => {
-          if (loaded.length > 0) {
+    let cancelled = false;
+    const loadCatalogue = async () => {
+      if (sheetsConfig.publicReadEnabled && sheetsConfig.spreadsheetId) {
+        try {
+          const loaded = await fetchPublicSheetTracks(
+            sheetsConfig.spreadsheetId,
+            sheetsConfig.catalogueTab
+          );
+          if (!cancelled && loaded.length > 0) {
             setTracks(loaded);
+            return;
           }
-        })
-        .catch(() => {
-          // Retain local catalogue tracks if sheet is private or unreachable
-        });
-    }
+        } catch {
+          // Fall through to attached Drive snapshot
+        }
+      }
+      try {
+        const snapshot = await fetchAttachedSheetSnapshotTracks();
+        if (!cancelled && snapshot.length > 0) {
+          setTracks(snapshot);
+        }
+      } catch {
+        // Retain built-in catalogue tracks if unreachable
+      }
+    };
+    void loadCatalogue();
+    return () => {
+      cancelled = true;
+    };
   }, [
     sheetsConfig.publicReadEnabled,
     sheetsConfig.spreadsheetId,
@@ -178,19 +195,40 @@ export default function App() {
       source: typeof window !== 'undefined' ? window.location.hostname : 'Web',
     };
 
+    const waSummary = [
+      `Hello Michelle, I'd like to request an OnPath Strategic Enablement Consultation:`,
+      `Name: ${row.name}`,
+      `Organization: ${row.company}`,
+      `Email: ${row.email}`,
+      row.whatsapp ? `Phone / WhatsApp: ${row.whatsapp}` : '',
+      `Tracks: ${row.selectedTracks}`,
+      `Team Size: ${row.teamSize}`,
+      `Delivery Mode: ${row.deliveryMode}`,
+      row.notes ? `Bottleneck / Goal: ${row.notes}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const waUrl = buildWhatsAppUrl(waSummary);
+
+    // Launch WhatsApp submission synchronously within the user submit gesture
+    const link = document.createElement('a');
+    link.href = waUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
     setFormSubmitting(true);
     try {
       if (sheetsConfig.appsScriptWebhookUrl) {
         await submitInquiryViaWebhook(sheetsConfig.appsScriptWebhookUrl, row);
       }
 
-      const waSummary = `Hello Michelle, I've submitted an OnPath Strategic Enablement inquiry.\nName: ${row.name} (${row.company})\nTracks: ${row.selectedTracks}\nTeam: ${row.teamSize}\nDelivery: ${row.deliveryMode}${
-        row.notes ? `\nNotes: ${row.notes}` : ''
-      }`;
-
       setFormConfirmation({
         message:
-          'Thank you — your consultation request has been received. Michelle Fernandez (Assoc. CIPD) will respond within 1 business day.',
+          'Your inquiry details are ready to send on WhatsApp. If WhatsApp did not open automatically, use the link below.',
         whatsappPayload: waSummary,
       });
 
@@ -1016,11 +1054,14 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={formSubmitting}
-                    className="rounded-lg bg-[#0E5A4A] px-6 py-3 text-sm font-medium text-white hover:bg-[#0A4639] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#0E5A4A] px-6 py-3 text-sm font-medium text-white hover:bg-[#0A4639] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    {formSubmitting
-                      ? 'Submitting Request…'
-                      : 'Submit Consultation Request'}
+                    <WhatsAppSvg className="w-4 h-4 shrink-0" />
+                    <span>
+                      {formSubmitting
+                        ? 'Opening WhatsApp…'
+                        : 'Submit via WhatsApp'}
+                    </span>
                   </button>
                 </div>
               </form>

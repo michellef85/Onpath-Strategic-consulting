@@ -617,7 +617,7 @@ export async function fetchPublicSheetTracks(
   if (!cleanId) return [];
   const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
     cleanId
-  )}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+  )}/gviz/tq?tqx=out:json&headers=1&sheet=${encodeURIComponent(sheetName)}`;
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(
@@ -636,6 +636,74 @@ export async function fetchPublicSheetTracks(
       (r.c || []).map((cell) => (cell?.v != null ? String(cell.v) : ''))
   );
   return rows
+    .map((r, idx) => rowToTrack(r, idx))
+    .filter((t): t is CourseTrack => t !== null);
+}
+
+function parseCsvRows(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < csvText.length; i++) {
+    const ch = csvText[i];
+    const next = csvText[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      i++;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  return rows;
+}
+
+/**
+ * Reads the attached Google Drive sheet snapshot saved in public assets as a fallback
+ * when the live Google Sheet is private or offline.
+ */
+export async function fetchAttachedSheetSnapshotTracks(): Promise<
+  CourseTrack[]
+> {
+  const res = await fetch(
+    '/assets/aistudio/OnPath_Strategic_Enablement_Catalogue___Inquiries_c6b897a1'
+  );
+  if (!res.ok) return [];
+  const csvText = await res.text();
+  const rows = parseCsvRows(csvText);
+  if (rows.length <= 1) return [];
+  return rows
+    .slice(1)
     .map((r, idx) => rowToTrack(r, idx))
     .filter((t): t is CourseTrack => t !== null);
 }
