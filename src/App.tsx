@@ -4,11 +4,18 @@ import {
   ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
+  Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
+  FileDown,
+  Loader2,
+  LogOut,
   Mail,
   MapPin,
   Phone,
   Printer,
+  RefreshCw,
   Search,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -29,19 +36,26 @@ import {
   logout,
 } from './services/googleAuth';
 import {
-  SheetInquiryRow,
+  DEFAULT_APPS_SCRIPT_CODE,
   SheetsBackendConfig,
   appendInquiryToSheet,
   fetchPublicSheetTracks,
+  findOrCreateOnPathSpreadsheetInDrive,
   getInitialSheetsConfig,
   saveSheetsConfig,
   submitInquiryViaWebhook,
+  syncTracksToSheet,
 } from './services/sheetsBackend';
+import {
+  downloadAllTrackPdfs,
+  downloadFullBrochurePdf,
+  downloadTrackPdf,
+} from './services/pdfGenerator';
 import { TopBar } from './components/TopBar';
 import { CourseVisual } from './components/CourseVisual';
 import { TrackDetailModal } from './components/TrackDetailModal';
 import { ShortlistDrawer } from './components/ShortlistDrawer';
-import { SheetsBackendModal } from './components/SheetsBackendModal';
+import { ConfirmActionModal } from './components/ConfirmActionModal';
 import {
   FloatingWhatsAppWidget,
   WhatsAppButton,
@@ -54,6 +68,10 @@ export default function App() {
   const [selectedTrack, setSelectedTrack] = useState<CourseTrack | null>(null);
   const [shortlistIds, setShortlistIds] = useState<string[]>(['ai-101']);
   const [shortlistOpen, setShortlistOpen] = useState(false);
+  const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+  const [downloadingAllPdfs, setDownloadingAllPdfs] = useState(false);
+  const [printingBrochure, setPrintingBrochure] = useState(false);
+  const [printNotice, setPrintNotice] = useState<string | null>(null);
 
   // Hero image fallback flag
   const [heroImgFailed, setHeroImgFailed] = useState(false);
@@ -64,8 +82,13 @@ export default function App() {
   const [sheetsConfig, setSheetsConfig] = useState<SheetsBackendConfig>(() =>
     getInitialSheetsConfig()
   );
-  const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
-  const [inquiries, setInquiries] = useState<SheetInquiryRow[]>([]);
+  const [driveSyncing, setDriveSyncing] = useState(false);
+  const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveMessage, setDriveMessage] = useState<string | null>(null);
+  const [copiedSheetLink, setCopiedSheetLink] = useState(false);
+  const [copiedAppsScript, setCopiedAppsScript] = useState(false);
+  const [showWebhookField, setShowWebhookField] = useState(false);
+  const [confirmSyncOpen, setConfirmSyncOpen] = useState(false);
 
   // Consultation form state
   const [formName, setFormName] = useState('');
@@ -130,11 +153,51 @@ export default function App() {
     saveSheetsConfig(next);
   };
 
+  const handleConnectDriveAndCreateSheet = async (token: string) => {
+    setDriveSyncing(true);
+    setDriveError(null);
+    try {
+      const sheetInfo = await findOrCreateOnPathSpreadsheetInDrive(
+        token,
+        tracks
+      );
+      const nextConfig: SheetsBackendConfig = {
+        ...sheetsConfig,
+        spreadsheetId: sheetInfo.spreadsheetId,
+        spreadsheetTitle: sheetInfo.spreadsheetTitle,
+        catalogueTab: sheetInfo.catalogueTab,
+        inquiriesTab: sheetInfo.inquiriesTab,
+      };
+      handleUpdateSheetsConfig(nextConfig);
+      setDriveMessage(
+        sheetInfo.createdNow
+          ? `Created "${sheetInfo.spreadsheetTitle}" in your Google Drive.`
+          : `Connected to "${sheetInfo.spreadsheetTitle}" in your Google Drive.`
+      );
+    } catch (err: unknown) {
+      setDriveError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to connect Google Drive and create your Google Sheet.'
+      );
+    } finally {
+      setDriveSyncing(false);
+    }
+  };
+
   const handleGoogleSignIn = async () => {
-    const result = await googleSignIn();
-    if (result) {
-      setUser(result.user);
-      setAccessToken(result.accessToken);
+    setDriveError(null);
+    try {
+      const result = await googleSignIn();
+      if (result) {
+        setUser(result.user);
+        setAccessToken(result.accessToken);
+        await handleConnectDriveAndCreateSheet(result.accessToken);
+      }
+    } catch (err: unknown) {
+      setDriveError(
+        err instanceof Error ? err.message : 'Google sign-in failed.'
+      );
     }
   };
 
@@ -142,6 +205,31 @@ export default function App() {
     await logout();
     setUser(null);
     setAccessToken(null);
+    setDriveMessage(null);
+  };
+
+  const handleConfirmedSyncCatalogue = async () => {
+    setConfirmSyncOpen(false);
+    if (!accessToken || !sheetsConfig.spreadsheetId) return;
+    setDriveSyncing(true);
+    setDriveError(null);
+    try {
+      await syncTracksToSheet(
+        accessToken,
+        sheetsConfig.spreadsheetId,
+        sheetsConfig.catalogueTab,
+        tracks
+      );
+      setDriveMessage(
+        `Synced ${tracks.length} tracks to "${sheetsConfig.catalogueTab}".`
+      );
+    } catch (err: unknown) {
+      setDriveError(
+        err instanceof Error ? err.message : 'Failed to sync tracks.'
+      );
+    } finally {
+      setDriveSyncing(false);
+    }
   };
 
   const filteredTracks = useMemo(() => {
@@ -207,7 +295,7 @@ export default function App() {
         ? shortlistedTracks.map((t) => t.code).join(', ')
         : 'Diagnostic Scoping';
 
-    const row: SheetInquiryRow = {
+    const row = {
       timestamp: new Date().toISOString(),
       name: formName.trim(),
       company: formCompany.trim(),
@@ -233,15 +321,13 @@ export default function App() {
         await submitInquiryViaWebhook(sheetsConfig.appsScriptWebhookUrl, row);
       }
 
-      setInquiries((prev) => [row, ...prev]);
-
       const waSummary = `Hello Michelle, I've submitted an OnPath Strategic Enablement inquiry.\nName: ${row.name} (${row.company})\nTracks: ${row.selectedTracks}\nTeam: ${row.teamSize}\nDelivery: ${row.deliveryMode}${
         row.notes ? `\nNotes: ${row.notes}` : ''
       }`;
 
       setFormConfirmation({
         message:
-          'Thank you — your consultation request has been received. Michelle Fernandez will respond within 1 business day.',
+          'Thank you — your consultation request has been received. Michelle Fernandez (Assoc. CIPD) will respond within 1 business day.',
         whatsappPayload: waSummary,
       });
 
@@ -276,9 +362,9 @@ export default function App() {
                     OnPath Strategic Enablement
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>UAE &amp; UK</span>
+                  <span>UAE &amp; India</span>
                   <span aria-hidden="true">·</span>
-                  <span>Associate CIPD Advisory</span>
+                  <span>Michelle Fernandez (Assoc. CIPD)</span>
                 </div>
 
                 <h1 className="font-display text-4xl sm:text-5xl lg:text-[52px] font-semibold leading-[1.08] tracking-tight text-[#121716] text-balance">
@@ -288,8 +374,8 @@ export default function App() {
                 <p className="text-base sm:text-lg text-[#4A5350] leading-relaxed max-w-xl">
                   An executive enablement catalogue of AI workflows, commercial
                   conversion engines, operational SOPs, and KPI decision
-                  systems—co-created and embedded with your team in 7–10
-                  business days.
+                  systems—co-created and embedded with your team through focused
+                  short project sprints.
                 </p>
               </div>
 
@@ -310,13 +396,50 @@ export default function App() {
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#D8DBD4] bg-white px-4 py-3 text-sm font-medium text-[#37403D] hover:bg-[#ECEEE9] transition-colors cursor-pointer whitespace-nowrap shrink-0 no-print"
+                  disabled={printingBrochure}
+                  onClick={async () => {
+                    setPrintNotice(null);
+                    const isEmbedded = (() => {
+                      try {
+                        return window.self !== window.top;
+                      } catch {
+                        return true;
+                      }
+                    })();
+
+                    if (!isEmbedded) {
+                      window.print();
+                      return;
+                    }
+
+                    setPrintingBrochure(true);
+                    try {
+                      await downloadFullBrochurePdf(tracks);
+                      setPrintNotice(
+                        'Full print-ready Brochure PDF downloaded. Open the PDF to print directly.'
+                      );
+                    } finally {
+                      setPrintingBrochure(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#D8DBD4] bg-white px-4 py-3 text-sm font-medium text-[#37403D] hover:bg-[#ECEEE9] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0 no-print"
                 >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Brochure</span>
+                  {printingBrochure ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Printer className="w-4 h-4" />
+                  )}
+                  <span>
+                    {printingBrochure ? 'Preparing Brochure…' : 'Print Brochure'}
+                  </span>
                 </button>
               </div>
+
+              {printNotice && (
+                <p className="text-xs text-[#0E5A4A] font-medium no-print">
+                  {printNotice}
+                </p>
+              )}
             </div>
 
             <div className="lg:col-span-6">
@@ -331,7 +454,7 @@ export default function App() {
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center p-8 bg-[#E5E8E2] text-[#37403D] text-sm">
-                    OnPath Executive Enablement Studio — Dubai &amp; UK
+                    OnPath Executive Enablement Studio — Dubai &amp; India
                   </div>
                 )}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-6">
@@ -351,10 +474,11 @@ export default function App() {
           <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#DCDFD8] border border-[#DCDFD8] rounded-xl overflow-hidden">
             <div className="bg-white p-5">
               <div className="text-2xl font-display font-semibold text-[#121716] tabular-nums">
-                7–10 Days
+                Short Sprints
               </div>
               <div className="mt-1 text-xs text-[#5C6662]">
-                Focused sprint delivery without operational disruption
+                Delivered as focused project sprints without disrupting daily
+                operations
               </div>
             </div>
             <div className="bg-white p-5">
@@ -370,8 +494,7 @@ export default function App() {
                 14+ Years
               </div>
               <div className="mt-1 text-xs text-[#5C6662]">
-                Associate CIPD L&amp;D &amp; commercial operations across UAE
-                &amp; UK
+                Led by Michelle Fernandez (Assoc. CIPD) across UAE &amp; India
               </div>
             </div>
             <div className="bg-white p-5">
@@ -442,6 +565,31 @@ export default function App() {
                     className="w-full sm:w-52 rounded-lg border border-[#DCDFD8] bg-[#F6F6F3] pl-8 pr-3 py-2 text-xs text-[#121716] placeholder:text-[#7A837F] focus:border-[#0E5A4A] focus:bg-white focus:outline-none"
                   />
                 </div>
+
+                <button
+                  type="button"
+                  disabled={downloadingAllPdfs}
+                  onClick={async () => {
+                    setDownloadingAllPdfs(true);
+                    try {
+                      await downloadAllTrackPdfs(tracks);
+                    } finally {
+                      setDownloadingAllPdfs(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 rounded-lg border border-[#0E5A4A]/35 bg-white px-3.5 py-2 text-xs font-medium text-[#0E5A4A] hover:bg-[#0E5A4A]/6 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  {downloadingAllPdfs ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FileDown className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {downloadingAllPdfs
+                      ? 'Generating PDFs…'
+                      : `Download All ${tracks.length} PDFs`}
+                  </span>
+                </button>
 
                 <button
                   type="button"
@@ -530,10 +678,34 @@ export default function App() {
                             <button
                               type="button"
                               onClick={() => setSelectedTrack(track)}
-                              className="flex-1 rounded-lg bg-[#121716] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#232C2A] transition-colors cursor-pointer whitespace-nowrap"
+                              className="flex-1 rounded-lg bg-[#121716] px-3 py-2 text-xs font-medium text-white hover:bg-[#232C2A] transition-colors cursor-pointer whitespace-nowrap"
                             >
-                              View Spec Sheet
+                              View Spec
                             </button>
+
+                            <button
+                              type="button"
+                              disabled={generatingPdfId === track.id}
+                              onClick={async () => {
+                                setGeneratingPdfId(track.id);
+                                try {
+                                  await downloadTrackPdf(track);
+                                } finally {
+                                  setGeneratingPdfId(null);
+                                }
+                              }}
+                              aria-label={`Download ${track.code} PDF specification`}
+                              title={`Download ${track.code} PDF`}
+                              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#0E5A4A]/35 bg-white px-3 py-2 text-xs font-medium text-[#0E5A4A] hover:bg-[#0E5A4A]/6 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              {generatingPdfId === track.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <FileDown className="w-3.5 h-3.5" />
+                              )}
+                              <span>PDF</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() => toggleShortlist(track.id)}
@@ -722,7 +894,7 @@ export default function App() {
                 </h2>
                 <p className="mt-3 text-sm sm:text-base text-[#4A5350] leading-relaxed">
                   Identify your highest-leverage operational or commercial
-                  bottleneck and launch a focused 7–10 day enablement sprint.
+                  bottleneck and launch a focused short project sprint.
                 </p>
               </div>
 
@@ -995,37 +1167,232 @@ export default function App() {
       </main>
 
       {/* QUIET FOOTER */}
-      <footer className="border-t border-[#E2E4DF] bg-white py-8">
-        <div className="mx-auto max-w-[1200px] px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#5C6662]">
-          <div>
-            <span className="font-display font-semibold text-[#121716] text-sm mr-2">
-              OnPath
-            </span>
-            <span>
-              Strategic Enablement &amp; Advisory · Dubai, UAE &amp; UK
-            </span>
+      <footer className="border-t border-[#E2E4DF] bg-white py-8 no-print">
+        <div className="mx-auto max-w-[1200px] px-6 space-y-5">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#5C6662]">
+            <div>
+              <span className="font-display font-semibold text-[#121716] text-sm mr-2">
+                OnPath
+              </span>
+              <span>
+                Strategic Enablement &amp; Advisory · Michelle Fernandez (Assoc.
+                CIPD) · Dubai, UAE &amp; India
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-4">
+              <a href="#catalogue" className="hover:text-[#121716]">
+                Track Catalogue
+              </a>
+              <a href="#diagnostic" className="hover:text-[#121716]">
+                Diagnostic
+              </a>
+              <a
+                href={`mailto:${ONPATH_CONTACT.email}`}
+                className="hover:text-[#121716]"
+              >
+                {ONPATH_CONTACT.email}
+              </a>
+
+              {!accessToken ? (
+                <button
+                  type="button"
+                  disabled={driveSyncing}
+                  onClick={() => void handleGoogleSignIn()}
+                  className="inline-flex items-center gap-2 rounded-md border border-[#747775]/50 bg-white px-3 py-1.5 text-xs font-medium text-[#1f1f1f] hover:bg-[#f8f9fa] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <svg
+                    version="1.1"
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 48 48"
+                    className="w-3.5 h-3.5 shrink-0"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                    />
+                  </svg>
+                  <span>
+                    {driveSyncing ? 'Connecting Drive…' : 'Sign in with Google'}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignOut()}
+                  className="inline-flex items-center gap-1.5 text-xs text-[#5C6662] hover:text-[#121716] cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign out ({user?.email})</span>
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <a href="#catalogue" className="hover:text-[#121716]">
-              Track Catalogue
-            </a>
-            <a href="#diagnostic" className="hover:text-[#121716]">
-              Diagnostic
-            </a>
-            <a
-              href={`mailto:${ONPATH_CONTACT.email}`}
-              className="hover:text-[#121716]"
-            >
-              {ONPATH_CONTACT.email}
-            </a>
-            <button
-              type="button"
-              onClick={() => setSheetsModalOpen(true)}
-              className="text-[#8A938E] hover:text-[#121716] cursor-pointer"
-            >
-              Owner Portal
-            </button>
-          </div>
+
+          {/* Direct Google Drive Sheet Bar (shown only when signed in or on Drive errors) */}
+          {(accessToken || driveError) && (
+            <div className="rounded-xl border border-[#DCDFD8] bg-[#F6F6F3] p-4 space-y-3 text-xs">
+              {driveError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+                  {driveError}
+                </div>
+              )}
+
+              {accessToken && (
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="font-medium text-[#121716]">
+                      {driveMessage ||
+                        (sheetsConfig.spreadsheetId
+                          ? `Connected to "${sheetsConfig.spreadsheetTitle || 'OnPath Catalogue & Inquiries'}" in Google Drive`
+                          : 'Google Drive connected')}
+                    </div>
+                    {sheetsConfig.spreadsheetId && (
+                      <div className="font-mono text-[11px] text-[#5C6662] truncate max-w-xl">
+                        https://docs.google.com/spreadsheets/d/
+                        {sheetsConfig.spreadsheetId}/edit
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!sheetsConfig.spreadsheetId ? (
+                      <button
+                        type="button"
+                        disabled={driveSyncing}
+                        onClick={() =>
+                          void handleConnectDriveAndCreateSheet(accessToken)
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E5A4A] px-3 py-1.5 font-medium text-white hover:bg-[#0A4639] cursor-pointer"
+                      >
+                        {driveSyncing && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        )}
+                        <span>Create Google Sheet in Drive</span>
+                      </button>
+                    ) : (
+                      <>
+                        <a
+                          href={`https://docs.google.com/spreadsheets/d/${sheetsConfig.spreadsheetId}/edit`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0E5A4A] px-3 py-1.5 font-medium text-white hover:bg-[#0A4639]"
+                        >
+                          <span>Open Google Sheet</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard.writeText(
+                              `https://docs.google.com/spreadsheets/d/${sheetsConfig.spreadsheetId}/edit`
+                            );
+                            setCopiedSheetLink(true);
+                            setTimeout(() => setCopiedSheetLink(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 font-medium text-[#121716] hover:bg-[#ECEEE9] cursor-pointer"
+                        >
+                          {copiedSheetLink ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-[#0E5A4A]" />
+                              <span>Copied Link</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Copy Link</span>
+                            </>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={driveSyncing}
+                          onClick={() => setConfirmSyncOpen(true)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 font-medium text-[#121716] hover:bg-[#ECEEE9] cursor-pointer"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${
+                              driveSyncing ? 'animate-spin' : ''
+                            }`}
+                          />
+                          <span>Sync Catalogue</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setShowWebhookField((v) => !v)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 font-medium text-[#4A5350] hover:bg-[#ECEEE9] cursor-pointer"
+                        >
+                          <span>Public Host Webhook</span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {accessToken && showWebhookField && (
+                <div className="pt-3 border-t border-[#DCDFD8] space-y-2.5">
+                  <p className="text-[11px] text-[#5C6662]">
+                    Optional for static hosting: paste a deployed Apps Script
+                    Web App URL so visitors can submit inquiries into your Sheet
+                    without signing into Google.
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      value={sheetsConfig.appsScriptWebhookUrl}
+                      onChange={(e) =>
+                        handleUpdateSheetsConfig({
+                          ...sheetsConfig,
+                          appsScriptWebhookUrl: e.target.value.trim(),
+                        })
+                      }
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      className="flex-1 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(
+                          DEFAULT_APPS_SCRIPT_CODE
+                        );
+                        setCopiedAppsScript(true);
+                        setTimeout(() => setCopiedAppsScript(false), 2000);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D8DBD4] bg-white px-3 py-1.5 text-xs font-medium text-[#121716] hover:bg-[#ECEEE9] cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedAppsScript ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#0E5A4A]" />
+                          <span>Script Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Apps Script</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </footer>
 
@@ -1053,19 +1420,15 @@ export default function App() {
         onProceedToForm={scrollToConsultation}
       />
 
-      <SheetsBackendModal
-        open={sheetsModalOpen}
-        onClose={() => setSheetsModalOpen(false)}
-        user={user}
-        accessToken={accessToken}
-        onSignIn={handleGoogleSignIn}
-        onSignOut={handleGoogleSignOut}
-        config={sheetsConfig}
-        onUpdateConfig={handleUpdateSheetsConfig}
-        tracks={tracks}
-        onReplaceTracks={setTracks}
-        inquiries={inquiries}
-        onSetInquiries={setInquiries}
+      <ConfirmActionModal
+        open={confirmSyncOpen}
+        title="Update Google Sheet Catalogue?"
+        description={`This will overwrite the "${sheetsConfig.catalogueTab}" tab in "${
+          sheetsConfig.spreadsheetTitle || sheetsConfig.spreadsheetId
+        }" with the current ${tracks.length} OnPath course tracks.`}
+        confirmLabel="Confirm Sync"
+        onConfirm={() => void handleConfirmedSyncCatalogue()}
+        onCancel={() => setConfirmSyncOpen(false)}
       />
     </div>
   );

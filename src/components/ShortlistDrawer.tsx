@@ -102,9 +102,9 @@ export const ShortlistDrawer: React.FC<ShortlistDrawerProps> = ({
 
         <div className="border-t border-[#E2E4DF] bg-white p-6 space-y-3">
           <div className="flex items-center justify-between text-xs text-[#5C6662] tabular-nums">
-            <span>Estimated Sprint Delivery</span>
+            <span>Delivery Format</span>
             <span className="font-mono font-medium text-[#121716]">
-              {tracks.length > 0 ? '7–10 Business Days / Track' : '—'}
+              {tracks.length > 0 ? 'Short Project Sprint / Track' : '—'}
             </span>
           </div>
 

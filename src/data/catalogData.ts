@@ -5,6 +5,18 @@ export type TrackCategory =
   | 'operations-data'
   | 'leadership';
 
+export interface CurriculumModule {
+  moduleCode: string;
+  duration: string;
+  title: string;
+  focus: string;
+}
+
+export interface SprintStep {
+  phase: string;
+  activity: string;
+}
+
 export interface CourseTrack {
   id: string;
   code: string;
@@ -19,10 +31,14 @@ export interface CourseTrack {
   sprintWindow: string;
   licenseType: string;
   headlineMetric: string;
+  audience: string;
+  diagnosticInputs: string;
   whenRecommended: string;
   howWeEnable: string;
   deliverables: string[];
   outcomes: string[];
+  curriculumModules: CurriculumModule[];
+  sprintTimeline: SprintStep[];
   diagnosticChallenge: string;
 }
 
@@ -41,11 +57,11 @@ export interface GovernanceCommitment {
 export const ONPATH_CONTACT = {
   brand: 'OnPath',
   fullTitle: 'OnPath Strategic Enablement & Advisory',
-  leadName: 'Michelle Fernandez',
+  leadName: 'Michelle Fernandez (Assoc. CIPD)',
   leadRole: 'Strategic Enablement & Advisory Lead',
   location: 'Dubai, United Arab Emirates',
-  regions: 'UAE & UK',
-  experience: '14+ Years Associate CIPD-Qualified L&D & Applied AI Leadership',
+  regions: 'UAE & India',
+  experience: '14+ Years Assoc. CIPD L&D & Applied AI Leadership',
   email: 'Michelle@onpath.ae',
   phoneDisplay: '+971 50 128 8593',
   whatsappDigits: '971501288593',
@@ -68,9 +84,13 @@ export const COURSE_TRACKS: CourseTrack[] = [
     visualType: 'image',
     labFormat: '90-min Live Lab',
     maxParticipants: 'Up to 10 participants',
-    sprintWindow: '7–10 Business Days',
+    sprintWindow: 'Short Project Sprint',
     licenseType: 'Perpetual Internal License',
     headlineMetric: '30–50% admin capacity reclaimed',
+    audience:
+      'Operations coordinators, executive assistants, account teams, managers, and department leads.',
+    diagnosticInputs:
+      'Sample routine emails, recurring weekly reporting templates, meeting notes, and draft SOPs.',
     whenRecommended:
       'Teams spend hours drafting routine emails, reports, and minutes—or use AI informally without quality standards or data-privacy guardrails.',
     howWeEnable:
@@ -86,6 +106,58 @@ export const COURSE_TRACKS: CourseTrack[] = [
       'Elevates consistency and clarity across internal reports and external client communications',
       'Protects sensitive company and client data with enforceable AI usage boundaries',
     ],
+    curriculumModules: [
+      {
+        moduleCode: 'M1',
+        duration: '20 min',
+        title: 'Administrative Bottleneck Audit & High-ROI Use Cases',
+        focus:
+          'Pinpointing repetitive drafting, summarizing, and coordination tasks across your team.',
+      },
+      {
+        moduleCode: 'M2',
+        duration: '30 min',
+        title: '15-Prompt Operational Playbook Live Execution',
+        focus:
+          'Applying structured, role-specific prompts directly to real emails, updates, and minutes.',
+      },
+      {
+        moduleCode: 'M3',
+        duration: '25 min',
+        title: 'SOP Generator & Tone Calibration',
+        focus:
+          'Converting raw operational notes into repeatable, brand-consistent internal documentation.',
+      },
+      {
+        moduleCode: 'M4',
+        duration: '15 min',
+        title: 'Data-Privacy Guardrails & Verification Protocol',
+        focus:
+          'Practical anonymization rules, accuracy checks, and safe organizational AI boundaries.',
+      },
+    ],
+    sprintTimeline: [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity:
+          'Audit administrative workflows, reporting templates, and current AI usage gaps.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity:
+          'Co-design your 15-prompt operational playbook, SOP generator, and data-governance checklist.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity:
+          'Facilitate the 90-minute Live Implementation Lab using your live team documents.',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity:
+          'Deliver editable playbooks, session recording, and a 5-day post-lab refinement pass.',
+      },
+    ],
     diagnosticChallenge: 'Administrative Overload & Fragmented AI Use',
   },
   {
@@ -99,9 +171,13 @@ export const COURSE_TRACKS: CourseTrack[] = [
     visualType: 'image',
     labFormat: '2 × 45-min Live Labs',
     maxParticipants: 'Up to 8 participants',
-    sprintWindow: '7–10 Business Days',
+    sprintWindow: 'Short Project Sprint',
     licenseType: 'Perpetual Internal License',
     headlineMetric: '<10 min prospect personalization',
+    audience:
+      'Telesales teams, business development executives, and B2B commercial account reps.',
+    diagnosticInputs:
+      'Existing pitch decks, outbound call scripts, email/WhatsApp templates, and common price objections.',
     whenRecommended:
       'Outbound prospecting feels inconsistent, leads go cold from missed follow-ups, or sales reps default to discounting under price pushback.',
     howWeEnable:
@@ -117,6 +193,58 @@ export const COURSE_TRACKS: CourseTrack[] = [
       'Protects gross margins through structured, value-led objection handling',
       'Eliminates lead leakage with a disciplined, repeatable follow-up rhythm',
     ],
+    curriculumModules: [
+      {
+        moduleCode: 'Lab 1A',
+        duration: '25 min',
+        title: 'AI-Assisted Account Research (<10-Min Prep)',
+        focus:
+          'Rapid prospect intelligence, commercial trigger mapping, and personalized opening hooks.',
+      },
+      {
+        moduleCode: 'Lab 1B',
+        duration: '20 min',
+        title: 'Custom Call Scripts & Opening Structure',
+        focus:
+          'Structured outbound conversation openers tailored to decision-maker priorities.',
+      },
+      {
+        moduleCode: 'Lab 2A',
+        duration: '25 min',
+        title: '7-Day Multi-Channel Cadence Execution',
+        focus:
+          'Synchronized phone, email, and WhatsApp follow-ups that prevent lead drop-off.',
+      },
+      {
+        moduleCode: 'Lab 2B',
+        duration: '20 min',
+        title: 'Value-Led Objection Handling & Margin Defense',
+        focus:
+          'Live coaching replacing reactive price discounting with commercial value framing.',
+      },
+    ],
+    sprintTimeline: [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity:
+          'Review current pitch scripts, pipeline drop-off points, and competitor discounting.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity:
+          'Architect AI research workflows, custom call scripts, and 7-day multi-channel cadence.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity:
+          'Run two 45-minute Live Implementation Labs with real prospect scenarios and roleplay.',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity:
+          'Hand over editable scripts, recordings, and complete a 5-day post-lab refinement pass.',
+      },
+    ],
     diagnosticChallenge: 'Unpredictable Outbound Pipeline & Discounting',
   },
   {
@@ -129,9 +257,13 @@ export const COURSE_TRACKS: CourseTrack[] = [
     visualType: 'cvm-orbital',
     labFormat: '60-min Live Lab',
     maxParticipants: 'Up to 8 participants',
-    sprintWindow: '7–10 Business Days',
+    sprintWindow: 'Short Project Sprint',
     licenseType: 'Perpetual Internal License',
     headlineMetric: 'Protected LTV & structured upsells',
+    audience:
+      'Account managers, customer success leads, and post-sale delivery coordinators.',
+    diagnosticInputs:
+      'Current sales-to-delivery handover notes, client onboarding steps, and renewal/churn history.',
     whenRecommended:
       'Post-sale onboarding feels ad-hoc, account managers remain purely reactive, or renewal and cross-sell opportunities are left on the table.',
     howWeEnable:
@@ -147,6 +279,58 @@ export const COURSE_TRACKS: CourseTrack[] = [
       'Delivers faster time-to-value for new clients, preventing early drop-off',
       'Turns routine account check-ins into predictable renewal and expansion conversations',
     ],
+    curriculumModules: [
+      {
+        moduleCode: 'M1',
+        duration: '15 min',
+        title: 'First-90-Days Client Journey Blueprint',
+        focus:
+          'Mapping critical value milestones from contract sign-off to Day-90 stabilization.',
+      },
+      {
+        moduleCode: 'M2',
+        duration: '15 min',
+        title: 'Structured Onboarding Tracker Rollout',
+        focus:
+          'Eliminating ad-hoc post-sale handoffs to accelerate client time-to-value.',
+      },
+      {
+        moduleCode: 'M3',
+        duration: '15 min',
+        title: 'Quarterly Business Review (QBR) Deck Mastery',
+        focus:
+          'Structuring outcome-led account reviews that unlock renewal and cross-sell growth.',
+      },
+      {
+        moduleCode: 'M4',
+        duration: '15 min',
+        title: 'Proactive Churn-Prevention Scripts',
+        focus:
+          'Early warning cadence and structured retention conversations before renewal risk escalates.',
+      },
+    ],
+    sprintTimeline: [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity:
+          'Diagnose post-sale onboarding friction, early drop-off triggers, and renewal blind spots.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity:
+          'Build your 90-day journey map, onboarding tracker, QBR deck, and retention scripts.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity:
+          'Deliver the 60-minute Live Implementation Lab applied to active client accounts.',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity:
+          'Deliver editable templates, session recording, and a 5-day post-lab refinement pass.',
+      },
+    ],
     diagnosticChallenge: 'Silent Churn & Reactive Account Management',
   },
   {
@@ -160,9 +344,13 @@ export const COURSE_TRACKS: CourseTrack[] = [
     visualType: 'image',
     labFormat: '60-min Leadership Handover',
     maxParticipants: 'Company-wide license',
-    sprintWindow: '7–10 Business Days',
+    sprintWindow: 'Short Project Sprint',
     licenseType: 'Company-Wide Internal License',
     headlineMetric: '50% faster new-hire ramp-up',
+    audience:
+      'Founders, department heads, operations leads, and people/HR coordinators.',
+    diagnosticInputs:
+      'Informal process notes, recurring escalation bottlenecks, and current new-hire training checklists.',
     whenRecommended:
       'Growth is straining daily coordination, new hires take too long to become productive, or founders and department heads remain stuck solving routine issues.',
     howWeEnable:
@@ -178,6 +366,58 @@ export const COURSE_TRACKS: CourseTrack[] = [
       'Reduces costly operational rework and cross-team handoff errors',
       'Frees leadership capacity for strategic growth instead of daily firefighting',
     ],
+    curriculumModules: [
+      {
+        moduleCode: 'M1',
+        duration: '15 min',
+        title: 'Critical Workflow & Handoff Bottleneck Map',
+        focus:
+          'Extracting undocumented operational knowledge and isolating cross-team error points.',
+      },
+      {
+        moduleCode: 'M2',
+        duration: '20 min',
+        title: '3 Core Visual SOP Walkthrough',
+        focus:
+          'Reviewing clear, audit-ready visual workflows built around your real daily operations.',
+      },
+      {
+        moduleCode: 'M3',
+        duration: '15 min',
+        title: 'Master 14-Day New-Hire Onboarding Roadmap',
+        focus:
+          'Self-guided Day-1 to Day-14 ramp milestones cutting time-to-productivity in half.',
+      },
+      {
+        moduleCode: 'M4',
+        duration: '10 min',
+        title: 'Leadership Ownership & Maintenance Cadence',
+        focus:
+          'Embedding internal document governance so founders stay out of routine operational rework.',
+      },
+    ],
+    sprintTimeline: [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity:
+          'Audit critical operational handoffs, rework loops, and current new-hire ramp delays.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity:
+          'Author 3 core visual SOPs and your master Day-1 to Day-14 onboarding blueprint.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity:
+          'Facilitate the 60-minute leadership handover session with live SOP walkthroughs.',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity:
+          'Deliver company-wide source assets, recording, and a 5-day refinement pass.',
+      },
+    ],
     diagnosticChallenge: 'Founder Bottlenecks & Slow New-Hire Ramp-Up',
   },
   {
@@ -191,9 +431,13 @@ export const COURSE_TRACKS: CourseTrack[] = [
     visualType: 'image',
     labFormat: '60-min Recorded Handover',
     maxParticipants: 'Up to 6 participants',
-    sprintWindow: '7–10 Business Days',
+    sprintWindow: 'Short Project Sprint',
     licenseType: 'Perpetual Internal License',
     headlineMetric: '5–7 core KPIs, zero manual copy-paste',
+    audience:
+      'Founders, finance leads, commercial directors, and operational reporting owners.',
+    diagnosticInputs:
+      'Current weekly sales sheets, margin trackers, receivables aging logs, and KPI definitions.',
     whenRecommended:
       'Weekly performance reviews rely on manual copy-pasting across conflicting spreadsheets, delaying visibility into pipeline health, margins, or overdue receivables.',
     howWeEnable:
@@ -209,6 +453,58 @@ export const COURSE_TRACKS: CourseTrack[] = [
       'Surfaces margin erosion, cash-flow delays, and pipeline bottlenecks early',
       'Establishes a reliable, single source of truth for faster weekly decisions',
     ],
+    curriculumModules: [
+      {
+        moduleCode: 'M1',
+        duration: '15 min',
+        title: '5–7 Core Commercial & Operational KPI Alignment',
+        focus:
+          'Standardizing metric definitions across sales pipeline, gross margin, and receivables.',
+      },
+      {
+        moduleCode: 'M2',
+        duration: '20 min',
+        title: 'Automated Excel / Power BI Dashboard Walkthrough',
+        focus:
+          'Navigating your single-source-of-truth executive dashboard without manual copy-pasting.',
+      },
+      {
+        moduleCode: 'M3',
+        duration: '15 min',
+        title: 'Clean Data-Input SOP & Validation',
+        focus:
+          'Installing simple input discipline so weekly refreshes stay accurate and conflict-free.',
+      },
+      {
+        moduleCode: 'M4',
+        duration: '10 min',
+        title: 'Weekly Margin & Cash-Flow Decision Cadence',
+        focus:
+          'Using early-warning dashboard flags during weekly leadership reviews.',
+      },
+    ],
+    sprintTimeline: [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity:
+          'Inspect fragmented spreadsheets and align leadership on 5–7 decision-critical KPIs.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity:
+          'Engineer the automated Excel or Power BI dashboard and clean data-input SOP.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity:
+          'Conduct the 60-minute recorded handover session (up to 6 key stakeholders).',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity:
+          'Deliver editable workbook/BI files, recording, and a 5-day live-data refinement pass.',
+      },
+    ],
     diagnosticChallenge: 'Blind Spots in Margins, Sales & Receivables',
   },
   {
@@ -222,9 +518,13 @@ export const COURSE_TRACKS: CourseTrack[] = [
     visualType: 'image',
     labFormat: '90-min Live Lab',
     maxParticipants: 'Up to 12 participants',
-    sprintWindow: '7–10 Business Days',
+    sprintWindow: 'Short Project Sprint',
     licenseType: 'Perpetual Internal License',
     headlineMetric: 'Disciplined huddles & lower turnover',
+    audience:
+      'Newly promoted supervisors, branch managers, and frontline team leads.',
+    diagnosticInputs:
+      'Team structure, recurring delegation/accountability challenges, and cross-cultural feedback dynamics.',
     whenRecommended:
       'Newly promoted supervisors or branch leads struggle to shift from individual contributors to confident leaders who delegate, coach, and navigate cross-cultural teams.',
     howWeEnable:
@@ -239,6 +539,58 @@ export const COURSE_TRACKS: CourseTrack[] = [
       'Strengthens frontline accountability and removes management bottlenecks',
       'Lowers workplace friction and staff turnover via high-trust feedback and EQ',
       'Establishes consistent daily team alignment without micromanagement',
+    ],
+    curriculumModules: [
+      {
+        moduleCode: 'M1',
+        duration: '20 min',
+        title: 'The Shift from Doer to Accountable Leader',
+        focus:
+          'Delegating outcomes clearly without slipping back into individual firefighting.',
+      },
+      {
+        moduleCode: 'M2',
+        duration: '25 min',
+        title: '15-Minute Daily Huddle Rhythm',
+        focus:
+          'Running disciplined daily alignment huddles that keep teams on track without micromanagement.',
+      },
+      {
+        moduleCode: 'M3',
+        duration: '25 min',
+        title: 'Emotional Intelligence & Cross-Cultural Feedback',
+        focus:
+          'Handling difficult conversations with clarity, empathy, and high-trust accountability.',
+      },
+      {
+        moduleCode: 'M4',
+        duration: '20 min',
+        title: 'Manager Coaching Toolkit Live Practice',
+        focus:
+          'Applying structured 1-on-1 templates to real frontline supervisory scenarios.',
+      },
+    ],
+    sprintTimeline: [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity:
+          'Diagnose frontline delegation hurdles, supervisor friction, and team alignment gaps.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity:
+          'Tailor the Manager Coaching Toolkit, 1-on-1 scripts, and 15-min daily huddle templates.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity:
+          'Facilitate the interactive 90-minute Live Implementation Lab (up to 12 leads).',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity:
+          'Deliver toolkits, session recording, and a 5-day post-lab adoption refinement pass.',
+      },
     ],
     diagnosticChallenge: 'Supervisors Acting as Doers Instead of Leaders',
   },
@@ -262,24 +614,24 @@ export const ADVISORY_STAGES: AdvisoryStage[] = [
   },
   {
     stage: 'Stage 02',
-    window: 'Days 1–5',
+    window: 'Co-Design',
     title: 'Co-Design of Custom Assets',
     summary:
       'Using your real business inputs, OnPath architects tailored playbooks, visual SOPs, AI prompt kits, or KPI trackers built for your market.',
   },
   {
     stage: 'Stage 03',
-    window: 'Days 6–8',
+    window: 'Live Lab',
     title: 'Hands-On Live Implementation Lab',
     summary:
       'An interactive, practical workshop where your team applies the new systems directly to live accounts, objections, and operational workflows.',
   },
   {
     stage: 'Stage 04',
-    window: 'Days 9–10',
+    window: 'Handover',
     title: 'Handover, Refinement & Internal Ownership',
     summary:
-      'Full editable source assets and session recordings delivered to your internal library, followed by a 5-day post-lab adoption refinement pass.',
+      'Full editable source assets and session recordings delivered to your internal library, followed by a post-lab adoption refinement pass.',
   },
 ];
 

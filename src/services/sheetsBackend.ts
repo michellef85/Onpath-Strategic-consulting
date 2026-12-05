@@ -1,4 +1,4 @@
-import { CourseTrack, TrackCategory } from '../data/catalogData';
+import { COURSE_TRACKS, CourseTrack, TrackCategory } from '../data/catalogData';
 
 export interface SheetInquiryRow {
   timestamp: string;
@@ -187,27 +187,82 @@ function rowToTrack(row: string[], index: number): CourseTrack | null {
       .filter(Boolean);
 
   const imageUrl = (row[15] || '').trim();
+  const baseMatch = COURSE_TRACKS.find(
+    (t) => t.code.toUpperCase() === code.toUpperCase()
+  );
 
   return {
     id: code.toLowerCase().replace(/[^a-z0-9]+/g, '-') || `track-${index}`,
     code,
-    trackLabel: row[1] || 'OnPath Enablement Track',
+    trackLabel: row[1] || baseMatch?.trackLabel || 'OnPath Enablement Track',
     category: validCategory(row[2] || ''),
     title,
-    subtitle: row[4] || '',
-    labFormat: row[5] || '60–90 min Live Lab',
-    maxParticipants: row[6] || 'Up to 10 participants',
-    sprintWindow: row[7] || '7–10 Business Days',
-    licenseType: row[8] || 'Perpetual Internal License',
-    headlineMetric: row[9] || 'Tailored enterprise outcome',
-    whenRecommended: row[10] || '',
-    howWeEnable: row[11] || '',
-    deliverables: splitList(row[12]),
-    outcomes: splitList(row[13]),
-    diagnosticChallenge: row[14] || title,
-    imageUrl: imageUrl || undefined,
+    subtitle: row[4] || baseMatch?.subtitle || '',
+    labFormat: row[5] || baseMatch?.labFormat || '60–90 min Live Lab',
+    maxParticipants:
+      row[6] || baseMatch?.maxParticipants || 'Up to 10 participants',
+    sprintWindow: row[7] || baseMatch?.sprintWindow || 'Short Project Sprint',
+    licenseType:
+      row[8] || baseMatch?.licenseType || 'Perpetual Internal License',
+    headlineMetric:
+      row[9] || baseMatch?.headlineMetric || 'Tailored enterprise outcome',
+    audience:
+      baseMatch?.audience ||
+      'Leadership, operational leads, and functional execution teams.',
+    diagnosticInputs:
+      baseMatch?.diagnosticInputs ||
+      'Existing team workflows, templates, and operational trackers.',
+    whenRecommended: row[10] || baseMatch?.whenRecommended || '',
+    howWeEnable: row[11] || baseMatch?.howWeEnable || '',
+    deliverables:
+      splitList(row[12]).length > 0
+        ? splitList(row[12])
+        : baseMatch?.deliverables || [],
+    outcomes:
+      splitList(row[13]).length > 0
+        ? splitList(row[13])
+        : baseMatch?.outcomes || [],
+    curriculumModules: baseMatch?.curriculumModules || [
+      {
+        moduleCode: 'M1',
+        duration: '30 min',
+        title: 'Workflow Diagnostic & Asset Alignment',
+        focus: 'Reviewing real operational inputs and custom playbooks.',
+      },
+      {
+        moduleCode: 'M2',
+        duration: '45 min',
+        title: 'Hands-On Live Implementation Lab',
+        focus: 'Applying co-created tools directly to live scenarios.',
+      },
+    ],
+    sprintTimeline: baseMatch?.sprintTimeline || [
+      {
+        phase: 'Stage 1 · Discovery',
+        activity: 'Diagnostic review of workflows and team friction points.',
+      },
+      {
+        phase: 'Stage 2 · Co-Design',
+        activity: 'Co-design of custom SOPs, playbooks, and templates.',
+      },
+      {
+        phase: 'Stage 3 · Live Lab',
+        activity: 'Facilitated Live Implementation Lab with your team.',
+      },
+      {
+        phase: 'Stage 4 · Handover',
+        activity: 'Editable asset handover and refinement pass.',
+      },
+    ],
+    diagnosticChallenge:
+      row[14] || baseMatch?.diagnosticChallenge || title,
+    imageUrl: imageUrl || baseMatch?.imageUrl || undefined,
     visualType:
-      code === 'CVM-401' && !imageUrl ? 'cvm-orbital' : imageUrl ? 'image' : 'cvm-orbital',
+      code === 'CVM-401' && !imageUrl
+        ? 'cvm-orbital'
+        : imageUrl || baseMatch?.imageUrl
+          ? 'image'
+          : 'cvm-orbital',
   };
 }
 
@@ -322,6 +377,58 @@ export async function createOnPathSpreadsheet(
     catalogueTab: 'Catalogue',
     inquiriesTab: 'Inquiries',
     spreadsheetUrl,
+  };
+}
+
+export async function findOrCreateOnPathSpreadsheetInDrive(
+  accessToken: string,
+  initialTracks: CourseTrack[]
+): Promise<{
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  catalogueTab: string;
+  inquiriesTab: string;
+  spreadsheetUrl: string;
+  createdNow: boolean;
+}> {
+  const targetName = 'OnPath Strategic Enablement Catalogue & Inquiries';
+  const query = encodeURIComponent(
+    `name='${targetName}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`
+  );
+  const driveRes = await sheetsFetch(
+    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,webViewLink)&pageSize=5`,
+    accessToken
+  );
+
+  const existing = (driveRes?.files || [])[0] as
+    | { id?: string; name?: string; webViewLink?: string }
+    | undefined;
+
+  if (existing?.id) {
+    const meta = await inspectSpreadsheet(accessToken, existing.id);
+    const catalogueTab = meta.sheetNames.includes('Catalogue')
+      ? 'Catalogue'
+      : meta.sheetNames[0] || 'Catalogue';
+    const inquiriesTab = meta.sheetNames.includes('Inquiries')
+      ? 'Inquiries'
+      : 'Inquiries';
+
+    return {
+      spreadsheetId: existing.id,
+      spreadsheetTitle: existing.name || meta.title,
+      catalogueTab,
+      inquiriesTab,
+      spreadsheetUrl:
+        existing.webViewLink ||
+        `https://docs.google.com/spreadsheets/d/${existing.id}/edit`,
+      createdNow: false,
+    };
+  }
+
+  const created = await createOnPathSpreadsheet(accessToken, initialTracks);
+  return {
+    ...created,
+    createdNow: true,
   };
 }
 

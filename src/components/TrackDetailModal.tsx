@@ -1,6 +1,7 @@
-import React from 'react';
-import { Check, Plus, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, FileDown, Loader2, Plus, X } from 'lucide-react';
 import { CourseTrack } from '../data/catalogData';
+import { downloadTrackPdf } from '../services/pdfGenerator';
 import { CourseVisual } from './CourseVisual';
 import { WhatsAppButton } from './WhatsAppIcon';
 
@@ -19,7 +20,18 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
   onClose,
   onBookTrack,
 }) => {
+  const [downloading, setDownloading] = useState(false);
+
   if (!track) return null;
+
+  const handleDownloadPdf = async () => {
+    setDownloading(true);
+    try {
+      await downloadTrackPdf(track);
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div
@@ -35,24 +47,41 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
       >
         {/* Top bar */}
         <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-[#E2E4DF] bg-[#F6F6F3]/95 backdrop-blur-sm px-6 py-4">
-          <div className="flex items-center gap-2 text-xs text-[#4A5350] font-mono tabular-nums">
-            <span className="font-semibold text-[#0E5A4A]">{track.code}</span>
-            <span aria-hidden="true">·</span>
-            <span className="truncate max-w-[260px] sm:max-w-none">
-              {track.trackLabel}
+          <div className="flex items-center gap-2 text-xs text-[#4A5350] font-mono tabular-nums min-w-0">
+            <span className="font-semibold text-[#0E5A4A] shrink-0">
+              {track.code}
             </span>
+            <span aria-hidden="true">·</span>
+            <span className="truncate">{track.trackLabel}</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close specification sheet"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#D8DBD4] bg-white text-[#37403D] hover:bg-[#ECEEE9] cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              disabled={downloading}
+              onClick={() => void handleDownloadPdf()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#0E5A4A]/35 bg-white px-3.5 py-2 text-xs font-medium text-[#0E5A4A] hover:bg-[#0E5A4A]/6 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {downloading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5" />
+              )}
+              <span>{downloading ? 'Generating PDF…' : 'Download PDF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close specification sheet"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#D8DBD4] bg-white text-[#37403D] hover:bg-[#ECEEE9] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-6 sm:p-8 space-y-8">
+        <div className="p-6 sm:p-8 space-y-7">
           {/* Split Spec Header */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
             <div className="lg:col-span-5 rounded-xl overflow-hidden border border-[#DCDFD8]">
@@ -69,6 +98,12 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
                 </h2>
                 <p className="mt-2.5 text-base text-[#4A5350] leading-relaxed">
                   {track.subtitle}
+                </p>
+                <p className="mt-3 text-xs text-[#5C6662] leading-relaxed">
+                  <span className="font-semibold text-[#121716]">
+                    Ideal Participants:
+                  </span>{' '}
+                  {track.audience}
                 </p>
               </div>
 
@@ -87,7 +122,7 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
                   </div>
                 </div>
                 <div className="bg-white p-3.5">
-                  <div className="text-xs text-[#5C6662]">Sprint Window</div>
+                  <div className="text-xs text-[#5C6662]">Delivery Model</div>
                   <div className="mt-1 text-sm font-semibold text-[#121716] font-mono tabular-nums">
                     {track.sprintWindow}
                   </div>
@@ -117,6 +152,14 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
                 </div>
                 <p className="text-sm leading-relaxed text-[#37403D]">
                   {track.howWeEnable}
+                </p>
+              </div>
+              <div className="pt-2 border-t border-[#ECEEE9]">
+                <div className="text-xs font-mono font-medium text-[#5C6662] mb-1">
+                  Pre-Lab Diagnostic Inputs
+                </div>
+                <p className="text-xs leading-relaxed text-[#4A5350]">
+                  {track.diagnosticInputs}
                 </p>
               </div>
             </div>
@@ -155,6 +198,36 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
                   ))}
                 </ul>
               </div>
+            </div>
+          </div>
+
+          {/* Curriculum Breakdown */}
+          <div className="rounded-xl border border-[#DCDFD8] bg-white p-5 space-y-3">
+            <div className="text-xs font-mono font-medium text-[#0E5A4A]">
+              05. Live Lab Curriculum Breakdown
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {track.curriculumModules.map((mod) => (
+                <div
+                  key={mod.moduleCode}
+                  className="rounded-lg border border-[#ECEEE9] bg-[#F6F6F3] p-3.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="font-semibold text-[#0E5A4A]">
+                      {mod.moduleCode}
+                    </span>
+                    <span className="text-[#5C6662] tabular-nums">
+                      {mod.duration}
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold text-[#121716]">
+                    {mod.title}
+                  </div>
+                  <p className="text-xs text-[#4A5350] leading-relaxed">
+                    {mod.focus}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 

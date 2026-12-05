@@ -36,10 +36,24 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
   .no-print {
     display: none !important;
   }
+
   body {
-    background-color: #ffffff;
+    background-color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  article,
+  tr,
+  section > div {
+    break-inside: avoid;
   }
 }
