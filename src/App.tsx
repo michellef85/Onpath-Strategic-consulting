@@ -5,7 +5,6 @@ import {
   BookmarkCheck,
   BookmarkPlus,
   CheckCircle2,
-  Database,
   Mail,
   MapPin,
   Phone,
@@ -223,8 +222,6 @@ export default function App() {
 
     setFormSubmitting(true);
     try {
-      let syncedTarget = 'Saved locally in Inquiries Log';
-
       if (accessToken && sheetsConfig.spreadsheetId) {
         await appendInquiryToSheet(
           accessToken,
@@ -232,10 +229,8 @@ export default function App() {
           sheetsConfig.inquiriesTab,
           row
         );
-        syncedTarget = `Saved directly to Google Sheet ("${sheetsConfig.inquiriesTab}")`;
       } else if (sheetsConfig.appsScriptWebhookUrl) {
         await submitInquiryViaWebhook(sheetsConfig.appsScriptWebhookUrl, row);
-        syncedTarget = 'Submitted to Google Sheets via Apps Script Web App';
       }
 
       setInquiries((prev) => [row, ...prev]);
@@ -245,7 +240,8 @@ export default function App() {
       }`;
 
       setFormConfirmation({
-        message: `Consultation request recorded (${syncedTarget}). Michelle Fernandez will respond within 1 business day.`,
+        message:
+          'Thank you — your consultation request has been received. Michelle Fernandez will respond within 1 business day.',
         whatsappPayload: waSummary,
       });
 
@@ -258,19 +254,12 @@ export default function App() {
       setFormError(
         err instanceof Error
           ? err.message
-          : 'Could not write to Google Sheets. Check your connection settings or send via WhatsApp below.'
+          : 'Unable to submit your request right now. Please message Michelle directly on WhatsApp below.'
       );
     } finally {
       setFormSubmitting(false);
     }
   };
-
-  const sheetsStatusLabel =
-    accessToken && sheetsConfig.spreadsheetId
-      ? 'Google Sheets Connected'
-      : sheetsConfig.appsScriptWebhookUrl || sheetsConfig.publicReadEnabled
-        ? 'Portable Sheet Mode'
-        : 'Connect Google Sheets';
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F6F3] text-[#121716]">
@@ -412,8 +401,8 @@ export default function App() {
                 </h2>
               </div>
               <p className="text-sm text-[#4A5350] max-w-md">
-                Inspect specification sheets, shortlist single or multi-track
-                sprints, and sync the catalogue directly with Google Sheets.
+                Inspect specification sheets and shortlist single or multi-track
+                sprints for a tailored enablement roadmap.
               </p>
             </div>
 
@@ -461,15 +450,6 @@ export default function App() {
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[#0E5A4A]" />
                   <span>Shortlist ({shortlistIds.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSheetsModalOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[#0E5A4A]/35 bg-[#0E5A4A]/6 px-3.5 py-2 text-xs font-medium text-[#0E5A4A] hover:bg-[#0E5A4A]/12 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Database className="w-3.5 h-3.5" />
-                  <span>{sheetsStatusLabel}</span>
                 </button>
               </div>
             </div>
@@ -777,7 +757,7 @@ export default function App() {
                   </a>
                 </div>
 
-                <div className="pt-2 flex flex-col gap-2.5">
+                <div className="pt-2">
                   <WhatsAppButton
                     label="Message Michelle on WhatsApp"
                     message={
@@ -789,15 +769,6 @@ export default function App() {
                     }
                     className="w-full"
                   />
-
-                  <button
-                    type="button"
-                    onClick={() => setSheetsModalOpen(true)}
-                    className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-[#D8DBD4] bg-[#F6F6F3] px-4 py-2 text-xs font-medium text-[#37403D] hover:bg-[#ECEEE9] transition-colors cursor-pointer"
-                  >
-                    <Database className="w-3.5 h-3.5 text-[#0E5A4A]" />
-                    <span>Configure Google Sheets Backend</span>
-                  </button>
                 </div>
               </div>
             </div>
@@ -814,7 +785,7 @@ export default function App() {
                       Request Diagnostic &amp; Proposal
                     </h3>
                     <p className="text-xs text-[#5C6662]">
-                      Synced to Google Sheets ({sheetsStatusLabel})
+                      Receive a tailored sprint scope within 1 business day
                     </p>
                   </div>
                   <span className="text-xs font-mono text-[#0E5A4A] tabular-nums">
@@ -1050,9 +1021,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSheetsModalOpen(true)}
-              className="hover:text-[#0E5A4A] cursor-pointer"
+              className="text-[#8A938E] hover:text-[#121716] cursor-pointer"
             >
-              Google Sheets Backend
+              Owner Portal
             </button>
           </div>
         </div>
